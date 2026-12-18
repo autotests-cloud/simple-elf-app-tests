@@ -1,6 +1,6 @@
 {
   "base": {
-    "project": "Reference App",
+    "project": "simple-elf-app-tests",
     "environment": "CI",
     "comment": "",
     "language": "ru",

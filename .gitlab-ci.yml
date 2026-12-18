@@ -1,0 +1,110 @@
+stages:
+  - test
+  - report
+
+variables:
+  GRADLE_USER_HOME: "$CI_PROJECT_DIR/.gradle"
+  ALLURE_ENDPOINT: "https://allure.qa.guru"
+  ALLURE_PROJECT_ID: "5482"
+
+cache:
+  key: "$CI_COMMIT_REF_SLUG"
+  paths:
+    - .gradle/
+
+test:e2e:
+  stage: test
+  image: eclipse-temurin:21-jdk
+  tags: [docker, java21, selenoid, box2]
+  timeout: 30 minutes
+  before_script:
+    - apt-get update -qq && apt-get install -y --no-install-recommends curl ca-certificates
+    - curl -fsSL https://github.com/allure-framework/allurectl/releases/download/2.17.0/allurectl_linux_amd64 -o allurectl && chmod +x allurectl
+    - test -n "${SELENOID_REMOTE_URL_B64:-}" || { echo "missing SELENOID_REMOTE_URL_B64 CI variable"; exit 1; }
+    - test -n "${ALLURE_TOKEN:-}" || { echo "missing ALLURE_TOKEN CI variable"; exit 1; }
+    - |
+      PROP=tests/src/test/resources/config/multistack_prod_e2e.properties
+      cat > "$PROP" <<'EOF'
+      # GitLab CI full-attachments e2e profile. remoteUrl is injected from masked CI variable.
+      attachBrowserConsoleLogs=true
+      attachHarLogs=true
+      attachLastScreenshot=true
+      attachPageSource=true
+      attachVideo=true
+      enableAllureSelenideListener=true
+
+      baseUrl=https://autotests.ai/stack/backend-java-spring/frontend-typescript-react
+      componentCatalogUrl=http://localhost:3000/
+      apiBaseUrl=https://autotests.ai/stack/backend-java-spring/
+
+      browser=chrome
+      browserVersion=148.0
+      browserSize=1740x1080
+      headless=true
+      closeBrowserAfterEach=true
+      closeBrowserAfterAll=true
+
+      enableHar=true
+      enableVnc=true
+      enableVideo=true
+      videoFolder=https://selenoid.qa.guru/video/
+
+      logToConsole=true
+      selenideLogToConsole=true
+      rootLogLevel=info
+      EOF
+      REMOTE_URL=$(printf '%s' "$SELENOID_REMOTE_URL_B64" | base64 -d)
+      printf 'remoteUrl=%s\n' "$REMOTE_URL" >> "$PROP"
+  script:
+    - |
+      status=0
+      upload_status=0
+      (
+        cd tests
+        ./gradlew --no-daemon clean testE2e --rerun-tasks \
+          --tests tests.e2e.LoginTests.shouldShowValidationErrorWhenUsernameIsEmpty \
+          -Denv=multistack_prod \
+          -DbrowserVersion=148 \
+          -DbaseUrl=https://autotests.ai/stack/backend-java-spring/frontend-typescript-react \
+          -DapiBaseUrl=https://autotests.ai/stack/backend-java-spring/ \
+          -Djunit.jupiter.execution.parallel.enabled=false
+      ) > ci-gradle.log 2>&1 || status=$?
+      sed -E 's#https://[^:/@[:space:]]+:[^@[:space:]]+@selenoid\.qa\.guru/wd/hub#https://simple-elf:[MASKED]@selenoid.qa.guru/wd/hub#g' ci-gradle.log
+      rm -f ci-gradle.log
+      if [ -d tests/build/allure-results ] && [ -n "$(find tests/build/allure-results -type f -print -quit)" ]; then
+        ./allurectl upload --project-id "$ALLURE_PROJECT_ID" \
+          --launch-name "simple-elf GitLab CI pipeline #${CI_PIPELINE_ID}" \
+          tests/build/allure-results || upload_status=$?
+      else
+        echo "No Allure results found — TestOps upload skipped"
+      fi
+      if [ "$status" -ne 0 ]; then
+        exit "$status"
+      fi
+      exit "$upload_status"
+  artifacts:
+    when: always
+    paths:
+      - tests/build/allure-results/
+    expire_in: 14 days
+
+report:allure:
+  stage: report
+  image: node:26-bookworm
+  tags: [docker, java21, selenoid, box2]
+  timeout: 20 minutes
+  when: always
+  needs:
+    - job: test:e2e
+      artifacts: true
+  script:
+    - cd tests
+    - npm ci --no-audit --no-fund
+    - test -d build/allure-results
+    - npx --no-install allure generate build/allure-results -o build/reports/allure-report/allureReport --config allurerc.mjs
+  artifacts:
+    when: always
+    expose_as: "Allure 3 report"
+    paths:
+      - tests/build/reports/allure-report/allureReport/
+    expire_in: 14 days

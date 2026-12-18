@@ -1,6 +1,6 @@
 # tests — Java autotests
 
-Selenide + JUnit 5 + Allure 3. Student contour **REF-19** (`@Issue("REF-19")` on `tests.e2e.LoginTests`).
+Selenide + JUnit 5 + Allure 3. Student contour **MUL-109** (`@Issue("MUL-109")` on `tests.e2e.LoginTests`).
 
 Target: [autotests.ai/stack](https://autotests.ai/stack/backend-java-spring/frontend-typescript-react/) + Selenoid (`multistack_prod` stand).
 
@@ -31,5 +31,6 @@ npm ci
   -DapiBaseUrl=https://autotests.ai/stack/backend-java-spring/
 ```
 
-Jenkins (`chatgpt-app-tests-freestyle-java-allure3-full-attachments`) runs one e2e:
-`tests.e2e.LoginTests.shouldShowValidationErrorWhenUsernameIsEmpty` with full attachments.
+GitLab CI (`.gitlab-ci.yml` in the repository root) runs one e2e:
+`tests.e2e.LoginTests.shouldShowValidationErrorWhenUsernameIsEmpty` with full attachments,
+uploads results to TestOps project 5482 and exposes the Allure 3 report as a job artifact.
