@@ -1,11 +1,14 @@
 stages:
   - test
+  - quality
   - report
 
 variables:
   GRADLE_USER_HOME: "$CI_PROJECT_DIR/.gradle"
   ALLURE_ENDPOINT: "https://allure.qa.guru"
   ALLURE_PROJECT_ID: "5482"
+  SONAR_HOST_URL: "https://sonar.qa.guru"
+  SONAR_PROJECT_KEY: "student-simple-elf-app-tests"
 
 cache:
   key: "$CI_COMMIT_REF_SLUG"
@@ -87,6 +90,28 @@ test:e2e:
     paths:
       - tests/build/allure-results/
     expire_in: 14 days
+
+
+sonar:
+  stage: quality
+  image: eclipse-temurin:21-jdk
+  variables:
+    GIT_DEPTH: "0"
+  tags: [docker, java21, selenoid, box2]
+  timeout: 30 minutes
+  before_script:
+    - test -n "${SONAR_TOKEN:-}" || { echo "missing SONAR_TOKEN CI variable"; exit 1; }
+  script:
+    - cd tests
+    - ./gradlew --no-daemon testUnit jacocoTestUnitReport
+    - ./gradlew --no-daemon sonar
+    - |
+      report_task=.scannerwork/report-task.txt
+      if [ ! -f "$report_task" ]; then
+        report_task=$(find . -path '*/report-task.txt' -type f -print -quit)
+      fi
+      test -n "$report_task" && test -f "$report_task" || { echo "missing Sonar report-task.txt"; exit 1; }
+      python3 ../scripts/sonar-gate-wait.py --report-task "$report_task" --project-key "$SONAR_PROJECT_KEY" --timeout 600 --poll 10
 
 report:allure:
   stage: report
