@@ -22,6 +22,7 @@ no Jenkins job is required for the canonical run.
 | `tests/` | Selenide + JUnit 5 + Allure 3 — Gradle pyramid (`testE2e`, `testApi`, …) |
 | `.gitlab-ci.yml` | canonical CI: one e2e smoke, Sonar scan/gate, TestOps upload, Allure 3 artifact |
 | `scripts/sonar-gate-wait.py` | canonical Sonar quality-gate poll by `analysisId` |
+| `frontend/css/tokens.css` | canonical design-token fixture for standalone unit tests |
 
 Full etalon stack (backend, frontend, deploy) lives in
 [autotests-ai/autotests-ai-multistack-app](https://github.com/autotests-ai/autotests-ai-multistack-app).

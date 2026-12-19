@@ -100,6 +100,7 @@ sonar:
   tags: [docker, java21, selenoid, box2]
   timeout: 30 minutes
   before_script:
+    - apt-get update -qq && apt-get install -y --no-install-recommends python3 ca-certificates
     - test -n "${SONAR_TOKEN:-}" || { echo "missing SONAR_TOKEN CI variable"; exit 1; }
   script:
     - cd tests
